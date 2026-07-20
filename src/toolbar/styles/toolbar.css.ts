@@ -132,17 +132,29 @@ export const TOOLBAR_CSS = `
 .om-panel-body::-webkit-scrollbar-track { background: transparent; }
 .om-panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
 
-/* ── Prompt Row (always visible at bottom) ────────────── */
+/* ── Prompt Area (context chips above, input row below) ─ */
+.om-prompt-area {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
 .om-prompt-row {
   display: flex;
-  align-items: center;
-  padding: 6px;
+  align-items: flex-end;
   gap: 4px;
-  flex-shrink: 0;
+  min-width: 0;
+  width: 100%;
 }
 
 .om-prompt-context {
-  display: flex; gap: 3px; flex-wrap: wrap; max-width: 200px; overflow: hidden;
+  display: flex; gap: 3px; flex-wrap: wrap;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 .om-prompt-chip {
   display: flex; align-items: center; gap: 3px;
@@ -187,17 +199,23 @@ export const TOOLBAR_CSS = `
 .om-edit-actions { display: flex; gap: 6px; margin-top: 12px; position: sticky; bottom: 0; background: #111125; padding-top: 6px; }
 
 .om-prompt-input {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.06);
   border-radius: 8px;
   color: #e0e0e0;
   font-size: 13px;
+  line-height: 1.4;
   font-family: inherit;
   padding: 7px 10px;
   outline: none;
   min-width: 0;
-  transition: border-color 0.15s;
+  max-height: calc(1.4em * 3 + 14px); /* 3 lines + vertical padding */
+  resize: none;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  transition: border-color 0.15s, height 0.05s;
 }
 .om-prompt-input:focus { border-color: rgba(var(--om-accent-rgb), 0.4); }
 .om-prompt-input::placeholder { color: #3a3a5a; }
@@ -207,6 +225,7 @@ export const TOOLBAR_CSS = `
   width: 30px; height: 30px; flex-shrink: 0;
   background: var(--om-accent); border: none; border-radius: 8px;
   color: white; cursor: pointer; transition: background 0.15s;
+  align-self: flex-end;
 }
 .om-prompt-send:hover { background: #7c6cf7; }
 .om-prompt-send:disabled { background: #2a2a4a; color: #444; cursor: not-allowed; }
@@ -432,6 +451,20 @@ export const TOOLBAR_CSS = `
   flex-shrink: 0;
 }
 .om-apply-bar-text { font-size: 12px; color: #a29bfe; font-weight: 600; }
+
+/* Sticky plan-confirm bar — same slot as apply bar */
+.om-plan-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px;
+  background: rgba(46, 204, 113, 0.08);
+  border-top: 1px solid rgba(46, 204, 113, 0.18);
+  border-bottom: 1px solid rgba(46, 204, 113, 0.18);
+  flex-shrink: 0;
+}
+.om-plan-bar-text { font-size: 12px; color: #2ecc71; font-weight: 600; }
+.om-plan-confirm { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.om-plan-confirm-title { font-size: 12px; font-weight: 600; color: #e8e8e8; }
+.om-plan-confirm-hint { font-size: 11px; color: #888; }
 
 /* ── Undo Button ─────────────────────────────────────── */
 .om-undo-btn {

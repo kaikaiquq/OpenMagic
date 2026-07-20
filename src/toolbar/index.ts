@@ -163,7 +163,7 @@ const state = {
 let shadow: ShadowRoot;
 let $host: HTMLElement;
 let $toolbar: HTMLDivElement;
-let $promptInput: HTMLInputElement;
+let $promptInput: HTMLTextAreaElement;
 let $promptCtx: HTMLDivElement;
 let $panel: HTMLDivElement;
 let $panelBody: HTMLDivElement;
@@ -360,6 +360,12 @@ function buildStaticDOM(): string {
           <button class="om-btn-secondary om-btn-sm" data-action="reject-all">Reject All</button>
         </div>
       </div>
+      <div class="om-plan-bar om-hidden">
+        <span class="om-plan-bar-text">计划已就绪（尚未改代码）</span>
+        <div class="om-diff-actions">
+          <button class="om-btn om-btn-sm" data-action="confirm-plan-latest">确认并生成修改</button>
+        </div>
+      </div>
       <div class="om-prompt-attachments"></div>
       <div class="om-prompt-presets">
         <button data-action="prompt-preset" data-preset="Fix the visual bug in the selected element">Fix visual bug</button>
@@ -367,13 +373,15 @@ function buildStaticDOM(): string {
         <button data-action="prompt-preset" data-preset="Add a loading state for this UI">Loading state</button>
         <button data-action="prompt-preset" data-preset="Debug the current console or network error">Debug error</button>
       </div>
-      <div class="om-prompt-row">
+      <div class="om-prompt-area">
         <div class="om-prompt-context"></div>
-        <select class="om-model-switcher" data-field="quick-model" title="Switch model"></select>
-        <button class="om-prompt-attach" data-action="attach-image" title="Attach image">${ICON.paperclip}</button>
-        <input class="om-prompt-input" type="text" placeholder="Describe what to change..." autocomplete="off" />
-        <button class="om-prompt-send" data-action="prompt-send">${ICON.send}</button>
-        <input type="file" class="om-file-input om-hidden" accept="image/*" multiple />
+        <div class="om-prompt-row">
+          <select class="om-model-switcher" data-field="quick-model" title="Switch model"></select>
+          <button class="om-prompt-attach" data-action="attach-image" title="Attach image">${ICON.paperclip}</button>
+          <textarea class="om-prompt-input" rows="1" placeholder="Describe what to change..." autocomplete="off"></textarea>
+          <button class="om-prompt-send" data-action="prompt-send">${ICON.send}</button>
+          <input type="file" class="om-file-input om-hidden" accept="image/*" multiple />
+        </div>
       </div>
       <div class="om-cmdk om-hidden" data-cmdk>
         <div class="om-cmdk-box">
@@ -445,14 +453,18 @@ function attachGlobalEvents(root: HTMLElement) {
     }
   });
 
-  // Prompt input: Enter to send
+  // Prompt input: Enter to send, Shift+Enter for newline; grow up to 3 lines
   $promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       sendPrompt();
     }
   });
-  $promptInput.addEventListener("input", updatePromptContext);
+  $promptInput.addEventListener("input", () => {
+    autosizePromptInput();
+    updatePromptContext();
+  });
+  autosizePromptInput();
 
   // Visual element editor: live-apply edits to the page as the user types.
   $panelBody?.addEventListener("input", (e) => {
@@ -494,18 +506,18 @@ function attachGlobalEvents(root: HTMLElement) {
   }
 
   // Drag and drop on prompt area
-  const promptRow = root.querySelector(".om-prompt-row");
-  if (promptRow) {
-    promptRow.addEventListener("dragover", (e) => {
+  const promptArea = root.querySelector(".om-prompt-area") || root.querySelector(".om-prompt-row");
+  if (promptArea) {
+    promptArea.addEventListener("dragover", (e) => {
       e.preventDefault();
-      (promptRow as HTMLElement).style.borderColor = "rgba(108, 92, 231, 0.5)";
+      (promptArea as HTMLElement).style.borderColor = "rgba(108, 92, 231, 0.5)";
     });
-    promptRow.addEventListener("dragleave", () => {
-      (promptRow as HTMLElement).style.borderColor = "";
+    promptArea.addEventListener("dragleave", () => {
+      (promptArea as HTMLElement).style.borderColor = "";
     });
-    promptRow.addEventListener("drop", (e) => {
+    promptArea.addEventListener("drop", (e) => {
       e.preventDefault();
-      (promptRow as HTMLElement).style.borderColor = "";
+      (promptArea as HTMLElement).style.borderColor = "";
       const dt = (e as DragEvent).dataTransfer;
       if (dt?.files?.length) handleFileSelect(dt.files);
     });
@@ -545,8 +557,8 @@ function attachGlobalEvents(root: HTMLElement) {
         // Restore toolbar elements
         const headerBtns = $toolbar.querySelectorAll(".om-pill-btn:not([data-action='minimize']), .om-pill-divider, .om-status-dot");
         headerBtns.forEach(el => (el as HTMLElement).style.display = "");
-        const promptRow = shadow.querySelector(".om-prompt-row") as HTMLElement;
-        if (promptRow) promptRow.classList.remove("om-hidden");
+        const promptArea = shadow.querySelector(".om-prompt-area") as HTMLElement;
+        if (promptArea) promptArea.classList.remove("om-hidden");
       } else if (state.panelOpen) {
         closePanel();
       } else {
@@ -1023,6 +1035,7 @@ function updateApplyBar(count: number) {
   const bar = shadow.querySelector(".om-apply-bar") as HTMLElement;
   if (!bar) return;
   if (count > 0) {
+    hidePlanBar();
     bar.classList.remove("om-hidden");
     const text = bar.querySelector(".om-apply-bar-text");
     if (text) text.textContent = `${count} change${count > 1 ? "s" : ""} ready`;
@@ -1034,6 +1047,39 @@ function updateApplyBar(count: number) {
 function hideApplyBar() {
   const bar = shadow.querySelector(".om-apply-bar") as HTMLElement;
   if (bar) bar.classList.add("om-hidden");
+}
+
+function showPlanBar() {
+  hideApplyBar();
+  const bar = shadow.querySelector(".om-plan-bar") as HTMLElement;
+  if (bar) bar.classList.remove("om-hidden");
+}
+
+function hidePlanBar() {
+  const bar = shadow.querySelector(".om-plan-bar") as HTMLElement;
+  if (bar) bar.classList.add("om-hidden");
+}
+
+/** Pull readable plan text out of raw LLM JSON / markdown wrappers. */
+function extractPlanDisplayText(raw: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  const tryParse = (s: string): string | null => {
+    try {
+      const p = JSON.parse(s);
+      if (typeof p?.explanation === "string" && p.explanation.trim()) return p.explanation.trim();
+      if (typeof p?.plan === "string" && p.plan.trim()) return p.plan.trim();
+    } catch {}
+    return null;
+  };
+  const direct = tryParse(trimmed);
+  if (direct) return direct;
+  const md = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (md) {
+    const fromFence = tryParse(md[1].trim());
+    if (fromFence) return fromFence;
+  }
+  return trimmed;
 }
 
 async function undoDiff(target: HTMLElement) {
@@ -1134,16 +1180,32 @@ async function handleAction(action: string, target: HTMLElement) {
       const preset = target.dataset.preset || "";
       if (preset) {
         $promptInput.value = preset;
+        autosizePromptInput();
         $promptInput.focus();
       }
       break;
     }
-    case "confirm-plan": {
+    case "confirm-plan":
+    case "confirm-plan-latest": {
       try {
-        const prompt = decodeBase64Utf8(target.dataset.prompt || "");
+        hidePlanBar();
+        let prompt = "";
+        if (action === "confirm-plan") {
+          prompt = decodeBase64Utf8(target.dataset.prompt || "");
+        } else {
+          // Sticky bar: use the latest pending plan-confirm message
+          for (let i = state.messages.length - 1; i >= 0; i--) {
+            const c = state.messages[i]?.content || "";
+            if (c.startsWith("__PLAN_CONFIRM__")) {
+              prompt = decodeBase64Utf8(c.slice(16));
+              break;
+            }
+          }
+        }
+        if (!prompt) break;
         // H15: feed the approved plan into the edit pass (as part of the user turn,
         // so it reaches CLI providers too) instead of silently re-deriving it.
-        const plan = state.lastPlan?.trim();
+        const plan = extractPlanDisplayText(state.lastPlan || "");
         const editText = plan
           ? `Approved implementation plan:\n${plan}\n\nImplement exactly this plan for the request: ${prompt}`
           : prompt;
@@ -1263,6 +1325,9 @@ async function handleAction(action: string, target: HTMLElement) {
       state.sessionEstimatedCost = 0;
       state.lastPromptRetry = null;
       state.lastRedoPatch = null;
+      state.lastPlan = "";
+      hidePlanBar();
+      hideApplyBar();
       clearToolbarState();
       refreshPanelContent();
       break;
@@ -1304,17 +1369,17 @@ async function handleAction(action: string, target: HTMLElement) {
     case "minimize": {
       state.minimized = !state.minimized;
       const panel = shadow.querySelector(".om-panel") as HTMLElement;
-      const promptRow = shadow.querySelector(".om-prompt-row") as HTMLElement;
+      const promptArea = shadow.querySelector(".om-prompt-area") as HTMLElement;
       const promptAttach = shadow.querySelector(".om-prompt-attachments") as HTMLElement;
       const headerBtns = $toolbar.querySelectorAll(".om-pill-btn:not([data-action='minimize']), .om-pill-divider, .om-status-dot");
 
       if (state.minimized) {
         if (panel) panel.classList.add("om-hidden");
-        if (promptRow) promptRow.classList.add("om-hidden");
+        if (promptArea) promptArea.classList.add("om-hidden");
         if (promptAttach) promptAttach.classList.add("om-hidden");
         headerBtns.forEach(el => (el as HTMLElement).style.display = "none");
       } else {
-        if (promptRow) promptRow.classList.remove("om-hidden");
+        if (promptArea) promptArea.classList.remove("om-hidden");
         if (promptAttach) promptAttach.classList.remove("om-hidden");
         headerBtns.forEach(el => (el as HTMLElement).style.display = "");
         if (state.panelOpen && state.activePanel) {
@@ -1448,6 +1513,20 @@ async function refreshProviderModels(provider: string) {
     state.modelRefreshMessage = e?.message || "Could not refresh model list";
     if (state.activePanel === "settings") refreshPanelContent();
   }
+}
+
+/** Grow textarea up to 3 lines, then scroll. */
+function autosizePromptInput() {
+  if (!$promptInput) return;
+  const el = $promptInput;
+  el.style.height = "auto";
+  const styles = getComputedStyle(el);
+  const lineHeight = parseFloat(styles.lineHeight) || (parseFloat(styles.fontSize) * 1.4);
+  const padY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+  const maxH = lineHeight * 3 + padY;
+  const next = Math.min(el.scrollHeight, maxH);
+  el.style.height = `${Math.max(next, lineHeight + padY)}px`;
+  el.style.overflowY = el.scrollHeight > maxH + 1 ? "auto" : "hidden";
 }
 
 function updatePromptContext() {
@@ -1816,7 +1895,7 @@ function renderSettingsHTML(): string {
       ${keySection}
       <label class="om-check-row">
         <input type="checkbox" data-field="planBeforeEdit" ${state.planBeforeEdit ? "checked" : ""} />
-        <span>Plan before editing</span>
+        <span>先出计划再改代码（开启后不会直接给出 Apply 补丁）</span>
       </label>
       <button class="om-btn-secondary om-btn-sm" data-action="test-model" ${!state.provider || !state.model ? "disabled" : ""}>Test model</button>
       ${modelTestHtml}
@@ -1878,7 +1957,11 @@ function renderChatHTML(): string {
     }
     if (m.content.startsWith("__PLAN_CONFIRM__")) {
       const promptB64 = m.content.slice(16);
-      return `<div class="om-msg om-msg-system">Plan ready. <button class="om-btn om-btn-sm" data-action="confirm-plan" data-prompt="${promptB64}">Generate changes</button></div>`;
+      return `<div class="om-msg om-msg-system om-plan-confirm">
+        <div class="om-plan-confirm-title">这是修改计划，还没有改源码</div>
+        <div class="om-plan-confirm-hint">确认后才会生成可 Apply 的代码补丁</div>
+        <button class="om-btn om-btn-sm" data-action="confirm-plan" data-prompt="${promptB64}">确认并生成修改</button>
+      </div>`;
     }
     if (m.content.startsWith("__RETRY__")) {
       const promptB64 = m.content.slice(9);
@@ -2064,6 +2147,7 @@ async function sendPrompt(overrideText?: string, skipPlan = false, contextOverri
     return;
   }
 
+  hidePlanBar();
   const usageBeforeSend = estimatePromptUsage(text);
 
   // Add user message
@@ -2071,6 +2155,7 @@ async function sendPrompt(overrideText?: string, skipPlan = false, contextOverri
   state.streaming = true;
   state.streamContent = "";
   $promptInput.value = "";
+  autosizePromptInput();
 
   // Open chat panel
   openPanel("chat");
@@ -2712,6 +2797,7 @@ async function runPlanBeforeEdit(text: string) {
   state.streaming = true;
   state.streamContent = "";
   $promptInput.value = "";
+  autosizePromptInput();
   openPanel("chat");
 
   const context: any = buildContext(state.selectedElement, state.screenshot);
@@ -2748,11 +2834,17 @@ async function runPlanBeforeEdit(text: string) {
       }
     );
     const planText = result?.content || state.streamContent || "";
-    state.lastPlan = planText; // H15: fed into the edit pass on confirm
-    state.messages.push({ role: "assistant", content: planText || "Plan generated." });
+    const displayPlan = extractPlanDisplayText(planText) || "计划已生成。";
+    state.lastPlan = displayPlan; // H15: fed into the edit pass on confirm (clean text, not raw JSON)
+    state.messages.push({
+      role: "assistant",
+      content: `${displayPlan}\n\n---\n以上仅为计划，尚未修改任何文件。请点击下方「确认并生成修改」。`,
+    });
     state.messages.push({ role: "system", content: `__PLAN_CONFIRM__${encodeBase64Utf8(text)}` });
+    showPlanBar();
   } catch (e: any) {
     state.messages.push({ role: "system", content: `Plan failed: ${e.message}` });
+    hidePlanBar();
   }
 
   state.streaming = false;
