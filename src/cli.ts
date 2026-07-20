@@ -505,7 +505,7 @@ program
   .option("--host <host>", "Dev server host", "localhost")
   .action(async (opts) => {
     writeLine();
-    writeLine(`${INDENT}${pc.white("OpenMagic")} ${pc.dim(`v${VERSION}`)}`);
+    writeLine(`${INDENT}${pc.white("aigc小助手")} ${pc.dim(`v${VERSION}`)}`);
     writeLine();
     notifyIfUpdateAvailable();
 

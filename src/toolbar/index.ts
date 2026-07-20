@@ -328,7 +328,7 @@ function buildStaticDOM(): string {
       <div class="om-toolbar-header">
         <span class="om-grab">${ICON.grip}</span>
         <span class="om-pill-brand">
-          <span class="om-pill-text">✨OpenMagic🪄</span>
+          <span class="om-pill-text">aigc小助手</span>
         </span>
         <span class="om-pill-divider"></span>
         <button class="om-pill-btn" data-action="select" title="Select element">${ICON.crosshair}</button>

@@ -22,9 +22,13 @@ No framework plugin. No IDE extension. No account. Bring your own API key.
 
 It's the **AI coding agent that edits your real source from the browser** — every change is **verified (typecheck/lint + runtime) and self-correcting**, with a **visual element editor** (live CSS/text/attribute preview) and a one-click **AI UI/UX design review**. Works with Next.js, Remix/React Router, Nuxt, SvelteKit, SolidStart, Angular, Astro, Vite, Vue, and plain static sites — across 14 providers (OpenAI, Anthropic Claude, Google Gemini, xAI Grok, DeepSeek, and more) and 70+ models.
 
-[Website](https://kalmuraee.github.io/OpenMagic/) &#183; [Quick Start](#quick-start) &#183; [How It Works](#how-it-works) &#183; [Providers](#supported-providers) &#183; [GitHub](https://github.com/Kalmuraee/OpenMagic)
+[Website](https://kalmuraee.github.io/OpenMagic/) &#183; [本地二次开发](#本地二次开发构建并接到业务项目) &#183; [Quick Start](#quick-start) &#183; [How It Works](#how-it-works) &#183; [Providers](#supported-providers) &#183; [GitHub](https://github.com/Kalmuraee/OpenMagic)
 
 </div>
+
+> **本仓库当前为本地二次开发版（aigc小助手）**  
+> npm 包名：`aigc-assistant` · CLI：`aigc-assistant`（兼容别名 `openmagic`）  
+> 改完源码后如何构建、如何接到 demo / 其它项目，见下方 [本地二次开发](#本地二次开发构建并接到业务项目)。
 
 ---
 
@@ -36,7 +40,125 @@ It's the **AI coding agent that edits your real source from the browser** — ev
 
 ---
 
+## 本地二次开发：构建并接到业务项目
+
+这不是 Vite/Webpack 插件，而是 **CLI 反向代理**：业务项目照常 `npm run dev`，再另起一个 `aigc-assistant` 进程；浏览器访问代理端口（默认 `4567`）即可点选改代码。
+
+### 1. 改源码后构建（在本仓库）
+
+```bash
+cd /path/to/OpenMagic   # 例如 ~/code/OpenMagic
+
+npm install             # 首次或依赖变更时
+
+# 改完 src/ 后必须重新构建（CLI + 工具栏）
+npm run build:all
+# 等价于：npm run build && npm run build:toolbar
+
+
+### 2. 接到其它项目（推荐：`file:` 本地路径）
+
+假设目录结构：
+
+```text
+code/
+  OpenMagic/     # 本仓库
+  demo/          # 业务项目（Vue / React / Vite 等）
+```
+
+在业务项目 `package.json` 增加：
+
+```json
+{
+  "devDependencies": {
+    "aigc-assistant": "file:../OpenMagic"
+  },
+  "scripts": {
+    "aigc": "aigc-assistant --port 5173"
+  }
+}
+```
+
+`--port` 填业务开发服端口（Vite 默认 `5173`，Next 常见 `3000`）。
+
+然后在业务项目：
+
+```bash
+cd /path/to/demo
+npm install
+
+# 终端 1：业务开发服
+npm run dev
+
+# 终端 2：aigc小助手（代理）
+npm run aigc
+# 浏览器打开 http://localhost:4567 （不要只开 5173，否则没有工具栏）
+```
+
+`file:` 会把 `node_modules/aigc-assistant` 链到本仓库。你在 OpenMagic 里 **重新 `build` 后**，一般只需重启业务侧的 `npm run aigc`；若 CLI 命令异常再在业务项目执行一次 `npm install`。
+
+### 3. 修改后的日常流程（最短路径）
+
+```bash
+# A. 改本仓库
+cd ~/code/OpenMagic
+# ... 编辑 src/...
+npm run build:all
+
+# B. 业务项目（已配置 file: 依赖）
+cd ~/code/demo
+npm run dev     # 若已在跑可跳过
+npm run aigc    # 重启代理以加载新 dist
+# 打开 http://localhost:4567 验证
+```
+
+### 4. 其它分发方式
+
+| 方式 | 做法 | 适用场景 |
+|------|------|----------|
+| `file:` 路径 | `"aigc-assistant": "file:../OpenMagic"` | 本机联调（推荐） |
+| `npm pack` | 在本仓库执行 `npm pack`，业务项目 `npm i ./aigc-assistant-*.tgz` | 发给同事、离线安装 |
+| 内网 npm | `npm publish` 到私服后 `npm i aigc-assistant@x.y.z` | 团队统一版本 |
+
+离线包示例：
+
+```bash
+cd ~/code/OpenMagic
+npm run build:all
+npm pack
+# 生成类似 aigc-assistant-0.44.2-aigc.1.tgz
+
+cd ~/code/other-app
+npm install ../OpenMagic/aigc-assistant-0.44.2-aigc.1.tgz --save-dev
+npx aigc-assistant --port 5173
+```
+
+### 5. 注意
+
+- API Key 存在本机 `~/.openmagic/config.json`（路径沿用上游，不在业务仓库里）
+- 必须用 **代理端口 4567** 打开页面；直接访问业务端口没有工具栏
+- Node.js ≥ 20.19
+- 人设已改为 **aigc小助手**；继续改提示词后记得重新 build
+
+---
+
 ## Quick Start
+
+### 使用本仓库二次开发版（推荐）
+
+```bash
+# 1. 先在本仓库构建
+cd /path/to/OpenMagic && npm install && npm run build:all
+
+# 2. 业务项目照常启动
+cd /path/to/your-app && npm run dev
+
+# 3. 另开终端，从业务项目目录启动（或任意目录指定 --port / --root）
+npx aigc-assistant --port 5173
+# 打开 http://localhost:4567
+```
+
+### 使用上游官方包（未改源码时）
 
 ```bash
 # 1. Start your dev server as usual
